@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../models/diamond.dart';
 import '../services/api_service.dart';
 import 'profile_screen.dart';
+import 'history_screen.dart';
+import 'transaction_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String nama;
@@ -67,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
     )}';
   }
 
-  void checkout() {
+  Future<void> checkout() async {
     if (userIdController.text.trim().isEmpty ||
         serverIdController.text.trim().isEmpty ||
         selectedIndex == null) {
@@ -76,41 +78,67 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
+
     final item = diamonds[selectedIndex!];
-    showDialog(
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Detail Pesanan'),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Konfirmasi Pesanan'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('User ID: ${userIdController.text}'),
-            Text('Server ID: ${serverIdController.text}'),
+            Text('User ID: ${userIdController.text.trim()}'),
+            Text('Server ID: ${serverIdController.text.trim()}'),
             const SizedBox(height: 12),
             Text('${item.jumlahDiamond} Diamond'),
             Text(formatHarga(item.harga)),
             const SizedBox(height: 12),
-            const Text('Silakan konfirmasi pesanan untuk melanjutkan transaksi.'),
+            const Text('Transaksi akan disimpan dengan status menunggu pembayaran.'),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Tutup'),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                const SnackBar(content: Text('Pesanan simulasi berhasil dibuat')),
-              );
-            },
-            child: const Text('Konfirmasi'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Buat Transaksi'),
           ),
         ],
       ),
     );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final result = await ApiService().createTransaction(
+        userIdGame: userIdController.text.trim(),
+        serverId: serverIdController.text.trim(),
+        diamondId: item.id,
+      );
+      if (!mounted) return;
+      final transaksi = Map<String, dynamic>.from(
+        (result['transaksi'] is Map ? result['transaksi'] : result) as Map,
+      );
+      setState(() {
+        userIdController.clear();
+        serverIdController.clear();
+        selectedIndex = null;
+      });
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => TransactionDetailScreen(transaksi: transaksi),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(pesanDari(e))),
+      );
+    }
   }
 
   Widget sectionTitle(String nomor, String judul) {
@@ -310,6 +338,16 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Riwayat transaksi',
+            icon: const Icon(Icons.receipt_long, color: Colors.white, size: 27),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const HistoryScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(
               Icons.account_circle,

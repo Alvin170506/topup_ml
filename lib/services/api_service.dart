@@ -63,6 +63,63 @@ class ApiService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> createTransaction({
+    required String userIdGame,
+    required String serverId,
+    required int diamondId,
+    int jumlah = 1,
+  }) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/transaksi'),
+      headers: {
+        ..._headersJson,
+        'Authorization': 'Bearer ${await _token()}',
+      },
+      body: jsonEncode({
+        'user_id_game': userIdGame,
+        'server_id': serverId,
+        'diamond_id': diamondId,
+        'jumlah': jumlah,
+      }),
+    );
+    if (res.statusCode != 201) throw Exception(_pesanError(res));
+    final body = jsonDecode(res.body);
+    final data = (body is Map && body['data'] is Map) ? body['data'] : body;
+    return Map<String, dynamic>.from(data);
+  }
+
+
+  Future<Map<String, dynamic>> confirmSimulationPayment(int transaksiId) async {
+    final res = await http.post(
+      Uri.parse('${ApiConfig.baseUrl}/transaksi/$transaksiId/bayar-simulasi'),
+      headers: {
+        ..._headersJson,
+        'Authorization': 'Bearer ${await _token()}',
+      },
+    );
+    if (res.statusCode != 200) throw Exception(_pesanError(res));
+
+    final body = jsonDecode(res.body);
+    final data = (body is Map && body['data'] is Map) ? body['data'] : body;
+    final transaksi = data is Map && data['transaksi'] is Map
+        ? data['transaksi']
+        : data;
+    return Map<String, dynamic>.from(transaksi as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getTransactionHistory() async {
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/riwayat'),
+      headers: {'Authorization': 'Bearer ${await _token()}'},
+    );
+    if (res.statusCode != 200) throw Exception(_pesanError(res));
+    final body = jsonDecode(res.body);
+    final data = (body is Map && body['data'] is List) ? body['data'] : body;
+    return (data as List)
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('token');
